@@ -14,13 +14,17 @@
   <meta name="twitter:title" content="Quantum Wrapped 2026">
   <meta name="twitter:description" content="Your 2026 on-chain year in review. Paste a wallet, get your recap.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
-  <link rel="stylesheet" href="css/style.css?v=5">
+  <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
   <nav class="top" aria-label="Pages">
-    <a href="./" aria-current="page">2026 recap</a>
+    <a href="./" aria-current="page">Recap</a>
     <a href="quantum.html" class="q">Quantum check <b>new</b></a>
   </nav>
+  <div class="period" role="radiogroup" aria-label="Recap period">
+    <label><input type="radio" name="period" value="year" checked><span>2026</span></label>
+    <label><input type="radio" name="period" value="all"><span>Since day one</span></label>
+  </div>
   <main id="app">
     <section id="start" class="screen">
       <p class="eyebrow">2026 on-chain recap</p>
@@ -63,6 +67,6 @@
     · data: <a href="https://www.blockscout.com/" target="_blank" rel="noopener">Blockscout</a>
   </footer>
 
-  <script type="module" src="js/app.js?v=9"></script>
+  <script type="module" src="js/app.js?v=10"></script>
 </body>
 </html>
