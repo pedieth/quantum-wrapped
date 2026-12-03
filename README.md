@@ -1,8 +1,12 @@
-# Wallet Wrapped
+# Quantum Wrapped
 
-Spotify Wrapped, but for your wallet. Paste an address (or an ENS name), pick a chain (Ethereum, Base, Arbitrum, Optimism, Polygon or Robinhood Chain), and flip through your 2026 on-chain year: transactions, gas burned, busiest day and month, the tokens you moved most, the contract you kept going back to, and a persona. The last slide is a share card you can download or post.
+Your on-chain year, plus a quantum check for your address. Formerly Wallet Wrapped.
 
-Site: https://pedieth.github.io/wallet-wrapped/
+The yearly recap is Spotify Wrapped, but for your wallet. Paste an address (or an ENS name), pick a chain (Ethereum, Base, Arbitrum, Optimism, Polygon or Robinhood Chain), and flip through your 2026 on-chain year: transactions, gas burned, busiest day and month, the tokens you moved most, the contract you kept going back to, and a persona. The last slide is a share card you can download or post.
+
+The quantum check tells you whether a Bitcoin or Ethereum address already has its public key on-chain, how much is sitting behind it, and the simple fix.
+
+Site: https://pedieth.github.io/quantum-wrapped/ (quantum check: https://pedieth.github.io/quantum-wrapped/quantum.html)
 
 It's a static page. No backend, no wallet connect, no API keys.
 
@@ -22,6 +26,28 @@ All the number crunching lives in `docs/js/stats.js` as pure functions, so it's 
 Persona rules (first match wins): Ghost (no sent txs) → Degen (500+ sent, or 200+ with 15+ tokens) → Gas Guzzler (≥0.25 ETH gas) → Explorer (25+ distinct counterparties) → Diamond Hands (≤10 sent) → Token Collector (8+ tokens) → Steady Stacker.
 
 Shareable links: `?address=0x…&chain=eth` (or `base`, `arbitrum`, `optimism`, `polygon`, `robinhood`, or an ENS name as the address).
+
+## Quantum check
+
+`quantum.html` takes a Bitcoin address (`1…`, `3…`, `bc1q…`, `bc1p…`, or a raw public key in hex), an Ethereum `0x` address, or an ENS name. Public data only, nothing stored.
+
+No quantum computer can do this today. A big enough one could, some day, work out a private key from a public key. Most addresses only show a hash of the key until you spend from them, so the check answers "is the key out yet, and is anything still behind it".
+
+Bitcoin, via [mempool.space](https://mempool.space/docs/api/rest) (`/api/address/{addr}`, and `/api/scripthash/{sha256(script)}` for pay-to-pubkey):
+
+- P2PK and Taproot (`bc1p`): the key is in the output itself, so exposed whenever it holds funds.
+- P2PKH (`1`), P2SH (`3`), P2WPKH and P2WSH (`bc1q`): exposed once the address has spent (confirmed or in the mempool). Never spent means only the hash is on-chain.
+- The genesis address `1A1z…DivfNa` is a special case: its key was paid directly in the genesis block, so it's exposed even though the address never spent.
+
+Ethereum, via Blockscout (`/api/v2/addresses/{addr}` for balance and contract status, `eth_getTransactionCount` on `/api/eth-rpc` for the nonce, the sent-tx list as a fallback). An account that has sent any transaction has a recoverable public key. EIP-7702 accounts count as regular accounts. Contracts have no key; their risk is whoever controls them.
+
+Risk: exposed and holding funds = High, exposed but empty = Medium, never exposed = Low. On Ethereum an exposed account with no ETH but some tokens is Medium with a note.
+
+The fix: move to a fresh, never-used address (for Bitcoin a new `bc1q`, and don't reuse it). On Ethereum that only helps until you send again; the real fix is a future protocol upgrade.
+
+Shareable links: `quantum.html?address=bc1q…` (or `0x…`, or `name.eth`).
+
+Classification lives in `docs/js/quantum.js` as pure functions; fetching is in `docs/js/quantum-api.js`.
 
 ## Run locally
 
@@ -47,13 +73,17 @@ node scripts/recap.mjs vitalik.eth eth
 
 ```
 docs/            the site (GitHub Pages serves this)
-  index.html
+  index.html     yearly recap
+  quantum.html   quantum check
   css/style.css
   js/stats.js    pure stats + persona logic
   js/api.js      Blockscout client, pagination, retries
   js/card.js     share card canvas
   js/app.js      UI and slides
-tests/           node:test specs for stats.js
+  js/quantum.js       pure quantum check logic
+  js/quantum-api.js   mempool.space + Blockscout fetch for the check
+  js/quantum-app.js   quantum check UI
+tests/           node:test specs
 scripts/         CLI recap
 ```
 
@@ -69,6 +99,6 @@ Push to `main`. `.github/workflows/pages.yml` runs the tests and publishes `docs
 
 ## Credits
 
-Data from [Blockscout](https://www.blockscout.com/). Built by [pedieth](https://github.com/pedieth) · [@Pedi_eth](https://x.com/Pedi_eth).
+Data from [Blockscout](https://www.blockscout.com/) and [mempool.space](https://mempool.space/). Built by [pedieth](https://github.com/pedieth) · [@Pedi_eth](https://x.com/Pedi_eth).
 
 MIT

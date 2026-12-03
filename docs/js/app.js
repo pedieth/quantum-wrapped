@@ -1,8 +1,8 @@
-import { CHAINS, resolveAddress, loadRecap, errorMessage } from './api.js?v=7';
-import { shareText, shortAddr, isAddress } from './stats.js?v=6';
-import { drawCard } from './card.js?v=2';
+import { CHAINS, resolveAddress, loadRecap, errorMessage } from './api.js?v=9';
+import { shareText, shortAddr, isAddress } from './stats.js?v=7';
+import { drawCard } from './card.js?v=3';
 
-const SITE = 'https://pedieth.github.io/wallet-wrapped/';
+const SITE = 'https://pedieth.github.io/quantum-wrapped/';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -110,7 +110,7 @@ function slidesFor(r, ctx) {
     <canvas id="card" width="1080" height="1080"></canvas>
     <div class="actions">
       <button class="btn ghost" id="share" type="button" hidden>Share image</button>
-      <a class="btn ghost" id="dl" download="wallet-wrapped-${r.year}.png" href="#">Download PNG</a>
+      <a class="btn ghost" id="dl" download="quantum-wrapped-${r.year}.png" href="#">Download PNG</a>
       <a class="btn" id="tweet" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}">Share on X</a>
     </div>
     <a class="hint" href="./">↺ Try another wallet</a>` });
@@ -133,7 +133,7 @@ function renderStory(r, ctx) {
 
   // Native share sheet with the actual image, where the browser supports it.
   const toFile = () => new Promise((res) => canvas.toBlob(
-    (b) => res(b && new File([b], `wallet-wrapped-${r.year}.png`, { type: 'image/png' })), 'image/png'));
+    (b) => res(b && new File([b], `quantum-wrapped-${r.year}.png`, { type: 'image/png' })), 'image/png'));
   const shareBtn = $('#share');
   const probe = typeof File !== 'undefined' && new File([], 'x.png', { type: 'image/png' });
   if (navigator.canShare && probe && navigator.canShare({ files: [probe] })) {

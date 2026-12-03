@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Quantum check · Quantum Wrapped</title>
+  <meta name="description" content="Is your wallet's public key already on-chain? Paste a Bitcoin or Ethereum address and find out. Read-only.">
+  <meta property="og:url" content="https://pedieth.github.io/quantum-wrapped/quantum.html">
+  <meta property="og:title" content="Quantum check · Quantum Wrapped">
+  <meta property="og:description" content="Is your wallet's public key already on-chain? Paste a Bitcoin or Ethereum address and find out.">
+  <meta name="theme-color" content="#0b0614">
+  <meta name="color-scheme" content="dark">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Quantum check · Quantum Wrapped">
+  <meta name="twitter:description" content="Is your wallet's public key already on-chain? Paste a Bitcoin or Ethereum address and find out.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
+  <link rel="stylesheet" href="css/style.css?v=5">
+</head>
+<body class="page">
+  <nav class="top" aria-label="Pages">
+    <a href="./">2026 recap</a>
+    <a href="quantum.html" class="q" aria-current="page">Quantum check <b>new</b></a>
+  </nav>
+  <main id="app">
+    <section id="start" class="screen">
+      <p class="eyebrow">Is your key already out there?</p>
+      <h1>Quantum<br><span class="grad">check</span></h1>
+      <form id="qform" autocomplete="off">
+        <input id="addr" name="address" placeholder="bc1…, 1…, 3…, 0x… or name.eth" spellcheck="false" autocapitalize="off" required>
+        <button type="submit" id="go">Check address</button>
+      </form>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p id="busy" class="hint" role="status" hidden>Checking public chain data…</p>
+
+      <div id="result" class="qcard" hidden aria-live="polite"></div>
+
+      <details class="explain" id="explain">
+        <summary>What is this about?</summary>
+        <p>No quantum computer can do this today. A big enough one could, some day, work out a private key from a public key. Most addresses only show a hash of the key until you spend from them, which is a lot harder to attack.</p>
+        <p>This page tells you which bucket your address is in, so you can prepare early if you want to. Bitcoin: spending reveals the key, Taproot (bc1p) shows it from the start. Ethereum: sending any transaction reveals it.</p>
+      </details>
+      <p class="hint">Read-only. Nothing to connect, no keys, nothing stored. Data from <a href="https://mempool.space" target="_blank" rel="noopener">mempool.space</a> and <a href="https://www.blockscout.com/" target="_blank" rel="noopener">Blockscout</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    Built by <a href="https://github.com/pedieth" target="_blank" rel="noopener">pedieth</a>
+    · <a href="https://x.com/Pedi_eth" target="_blank" rel="noopener">@Pedi_eth</a>
+    · <a href="./">2026 recap</a>
+  </footer>
+
+  <script type="module" src="js/quantum-app.js?v=2"></script>
+</body>
+</html>
