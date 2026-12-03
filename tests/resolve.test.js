@@ -15,10 +15,10 @@ test('two ENS resolvers race, then Blockscout', () => {
   assert.match(api, /api\.ensdata\.net/);
 });
 test('big wallets keep partial data instead of failing', () => {
-  assert.match(api, /if \(items\.length\) return \{ items, complete: false \}/);
+  assert.match(api, /if \(items\.length\) return \{ items, complete: false, interrupted: true/);
   assert.match(api, /function fetchT\(/);
 });
-test('lists load in parallel', () => assert.match(api, /await Promise\.all\(plan\.map/));
+test('lists load in parallel', () => assert.match(api, /await Promise\.allSettled\(plan\.map/));
 test('names with no address record fall back to the BENS owner (2026-11-20)', () => {
   assert.match(api, /bens\.services\.blockscout\.com\/api\/v1\/1\/domains/);
   assert.match(api, /\[d\?\.wrapped_owner\?\.hash, d\?\.owner\?\.hash\]/);
