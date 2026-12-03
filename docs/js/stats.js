@@ -63,10 +63,11 @@ function topN(map, n) {
  * @param {object[]} input.allTxs      all transactions (in + out), may be partial
  * @param {boolean} input.allComplete  true if allTxs reached Jan 1 (exact count)
  * @param {boolean} input.sentComplete true if sentTxs reached Jan 1
- * @param {object[]} input.transfers   token transfers the wallet initiated
+ * @param {object[]} input.transfers   token transfers sent from the wallet
+ * @param {boolean} input.partial      true if a list failed or was rate-limited part way
  */
 export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete = false,
-  sentComplete = false, transfers = [], year = YEAR, symbol = 'ETH', guzzler = 0.25 }) {
+  sentComplete = false, transfers = [], partial = false, year = YEAR, symbol = 'ETH', guzzler = 0.25 }) {
   const me = lc(address);
   const sent = sentTxs.filter((t) => inYear(t.timestamp, year) && lc(t.from?.hash) === me);
   // sent txs are a subset of all txs; union by hash so a capped "all" list never undercounts
@@ -94,14 +95,23 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
     }
   }
 
+  // Spam contracts emit fake Transfer events "from" big wallets inside someone else's tx.
+  // A real transfer sits in a tx the wallet sent, so match on tx hash wherever the sent list covers it.
+  const sentHashes = new Set(sentTxs.filter((t) => lc(t.from?.hash) === me).map((t) => lc(t.hash)));
+  const oldestSent = sentTxs.map((t) => t.timestamp).filter(Boolean).sort()[0];
+  const covered = (ts) => sentComplete || (oldestSent && ts >= oldestSent);
   const tokens = new Map();
   const tokenMeta = new Map();
   for (const tr of transfers) {
-    if (isSpamToken(tr.token)) continue;
     if (!inYear(tr.timestamp, year) || !tr.token) continue;
-    const k = lc(tr.token.address_hash || tr.token.address);
+    if (isSpamToken(tr.token)) continue;
+    if (tr.transaction_hash && covered(tr.timestamp) && !sentHashes.has(lc(tr.transaction_hash))) continue;
+    const addr = lc(tr.token.address_hash || tr.token.address);
+    const symbol = tr.token.symbol || tr.token.name || shortAddr(addr);
+    // same symbol from different contracts (bridged copies) counts as one token
+    const k = lc(symbol);
     tokens.set(k, (tokens.get(k) || 0) + 1);
-    if (!tokenMeta.has(k)) tokenMeta.set(k, { symbol: tr.token.symbol || tr.token.name || shortAddr(k), name: tr.token.name || null });
+    if (!tokenMeta.has(k)) tokenMeta.set(k, { address: addr, symbol, name: tr.token.name || null });
   }
 
   const firstTx = sent.length && sentComplete
@@ -126,11 +136,12 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
     activeDays: byDay.size,
     busiestDay: busiestDay ? { date: busiestDay[0], count: busiestDay[1] } : null,
     busiestMonth: busiestMonth ? { month: busiestMonth[0], name: monthName(busiestMonth[0]), count: busiestMonth[1] } : null,
-    topTokens: topN(tokens, 3).map(([k, count]) => ({ address: k, ...tokenMeta.get(k), count })),
+    topTokens: topN(tokens, 3).map(([k, count]) => ({ ...tokenMeta.get(k), count })),
     distinctTokens: tokens.size,
     topCounterparty: topCp ? { ...labels.get(topCp[0]), count: topCp[1] } : null,
     distinctCounterparties: counterparties.size,
     firstTx,
+    partial: !!partial,
     symbol,
     guzzler,
   };
@@ -143,14 +154,20 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
  */
 // Spam airdrops fake Transfer events "from" big wallets. Drop the obvious ones.
 const SPAM = /(https?:|www\.|\.(com|io|net|org|xyz|website|site|app|top|gift|live|pro|vip|me|fi)\b|t\.me|claim|airdrop|reward|visit|voucher|bonus|\p{Extended_Pictographic})/iu;
+export const MIN_HOLDERS = 50;
 export function isSpamToken(token = {}) {
   if (token.reputation && token.reputation !== 'ok') return true;
+  // Blockscout marks most spam "ok", but fake copies of real tokens have almost no holders
+  const holders = token.holders_count ?? token.holders;
+  if (holders !== null && holders !== undefined && holders !== '' && Number(holders) < MIN_HOLDERS) return true;
   return SPAM.test(`${token.symbol || ''} ${token.name || ''}`);
 }
 
 export function persona(r) {
   const gas = Number(formatEth(r.gasWei || 0, 6).replace('<', ''));
   const sent = r.sentCount || 0;
+  // an empty result caused by a failed request says nothing about the wallet
+  if (sent === 0 && r.partial) return { label: 'Unknown', blurb: 'The explorer only gave us part of your year, so no verdict this time.' };
   if (sent === 0 && !(r.distinctTokens > 0)) return { label: 'Ghost', blurb: 'Not a single outgoing tx this year. Silent, patient, unbothered.' };
   if (sent === 0) return { label: 'Quiet Mover', blurb: 'No transactions of your own, yet tokens still left the wallet. Apps did the clicking.' };
   if (sent >= 500 || (sent >= 200 && r.distinctTokens >= 15)) return { label: 'Degen', blurb: 'You clicked "confirm" more than most people blink.' };
@@ -170,6 +187,7 @@ export function shareText(r, chainName, url) {
   if (r.topTokens?.length) lines.push(`• Top token: ${r.topTokens[0].symbol}`);
   lines.push(`Persona: ${r.persona.label}`);
   if (r.coveredFrom) lines.push(`(stats since ${r.coveredFrom})`);
+  if (r.partial) lines.push('(partial data)');
   lines.push('', url);
   return lines.join('\n');
 }

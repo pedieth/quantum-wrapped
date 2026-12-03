@@ -1,5 +1,5 @@
 // Draws the 1080x1080 share card onto a canvas. Only stats that exist are drawn.
-import { shortAddr } from './stats.js';
+import { shortAddr } from './stats.js?v=6';
 
 export function drawCard(canvas, r, { chainName, name } = {}) {
   const S = 1080;
