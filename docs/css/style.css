@@ -137,3 +137,13 @@ body.page main { overflow: visible; }
 .explain summary { cursor: pointer; color: var(--fg); }
 .explain p { margin: 10px 0 0; line-height: 1.5; }
 button:disabled { opacity: .6; cursor: progress; }
+
+/* period switch: this year or the whole history */
+.period { width: calc(100% - 48px); max-width: 392px; margin: 12px auto 0; position: relative; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 99px; background: #150d24; border: 1px solid #2c2140; }
+.period input { position: absolute; opacity: 0; pointer-events: none; }
+.period span { display: block; text-align: center; padding: 8px 12px; border-radius: 99px; font-weight: 700; font-size: 14px; color: var(--muted); cursor: pointer; }
+.period input:checked + span { color: var(--fg); background: #1d1233; box-shadow: 0 0 0 1px var(--g2) inset; }
+.period input:focus-visible + span { outline: 2px solid var(--g3); outline-offset: 2px; }
+.slide p.hint { font-size: 13px; color: var(--muted); }
+.slide .hint a { color: var(--muted); }
+.linkish { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
