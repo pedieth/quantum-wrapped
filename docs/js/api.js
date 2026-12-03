@@ -1,5 +1,5 @@
 // Tiny Blockscout v2 client. Uses global fetch (browser or Node 18+).
-import { YEAR, isAddress, computeRecap } from './stats.js?v=6';
+import { YEAR, isAddress, computeRecap } from './stats.js?v=7';
 
 export const CHAINS = {
   eth: { name: 'Ethereum', symbol: 'ETH', guzzler: 0.25, base: 'https://eth.blockscout.com', explorer: 'https://eth.blockscout.com' },
@@ -21,30 +21,32 @@ async function fetchT(url, ms = 15000, opts = {}) {
   try { return await fetch(url, { ...opts, signal: ac.signal }); } finally { clearTimeout(t); }
 }
 
-async function getJSON(url, { retries = 4 } = {}) {
+// GET (or POST with `init`) JSON with retries: 429 and 5xx back off, a dropped connection retries.
+// `source` only changes the wording of errors, so the quantum page can reuse this for mempool.space.
+export async function getJSON(url, { retries = 4, init = {}, source = 'Blockscout' } = {}) {
   for (let i = 0; ; i++) {
     let res;
     try {
-      res = await fetchT(url, 15000, { headers: { accept: 'application/json' } });
+      res = await fetchT(url, 15000, { ...init, headers: { accept: 'application/json', ...(init.headers || {}) } });
     } catch (e) {
-      if (i >= retries) throw new Error('the explorer did not answer (network error)');
+      if (i >= retries) throw new Error(`${source === 'Blockscout' ? 'the explorer' : source} did not answer (network error)`);
       await sleep(Math.min(1500 * 2 ** i, 15000));
       continue;
     }
     if (res.status === 429 || res.status >= 500) {
       if (i >= retries) {
-        if (res.status === 429) throw new RateLimited('Blockscout rate limit hit');
-        throw new Error(`Blockscout error ${res.status}`);
+        if (res.status === 429) throw new RateLimited(`${source} rate limit hit`);
+        throw new Error(`${source} error ${res.status}`);
       }
       const wait = Number(res.headers.get('retry-after')) * 1000 || 1500 * 2 ** i;
       await sleep(Math.min(wait, 15000));
       continue;
     }
     if (res.status === 404) return null;
-    if (res.status === 403) throw new Error('the explorer refused the request (403, likely a Cloudflare bot check)');
-    if (!res.ok) throw new Error(`Blockscout error ${res.status}`);
+    if (res.status === 403) throw new Error(`${source === 'Blockscout' ? 'the explorer' : source} refused the request (403, likely a Cloudflare bot check)`);
+    if (!res.ok) throw new Error(`${source} error ${res.status}`);
     const ct = res.headers.get('content-type') || '';
-    if (!ct.includes('json')) throw new Error('Blockscout returned a non-JSON response (possibly a bot check)');
+    if (!ct.includes('json')) throw new Error(`${source} returned a non-JSON response (possibly a bot check)`);
     return res.json();
   }
 }

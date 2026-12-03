@@ -1,5 +1,5 @@
 // Draws the 1080x1080 share card onto a canvas. Only stats that exist are drawn.
-import { shortAddr } from './stats.js?v=6';
+import { shortAddr } from './stats.js?v=7';
 
 export function drawCard(canvas, r, { chainName, name } = {}) {
   const S = 1080;
@@ -21,7 +21,7 @@ export function drawCard(canvas, r, { chainName, name } = {}) {
   const pad = 80;
   c.fillStyle = '#a99cc4';
   c.font = font(600, 30);
-  c.fillText(`WALLET WRAPPED ${r.year} · ${chainName.toUpperCase()}`, pad, 120);
+  c.fillText(`QUANTUM WRAPPED ${r.year} · ${chainName.toUpperCase()}`, pad, 120);
 
   c.fillStyle = '#f6f1ff';
   c.font = font(900, 64);
@@ -56,7 +56,7 @@ export function drawCard(canvas, r, { chainName, name } = {}) {
 
   c.fillStyle = '#a99cc4';
   c.font = font(600, 28);
-  c.fillText('pedieth.github.io/wallet-wrapped', pad, S - 60);
+  c.fillText('pedieth.github.io/quantum-wrapped', pad, S - 60);
   if (r.coveredFrom) {
     c.textAlign = 'right';
     c.fillText(`since ${r.coveredFrom}`, S - pad, S - 60);

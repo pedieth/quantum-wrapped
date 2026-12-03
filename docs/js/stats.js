@@ -180,7 +180,7 @@ export function persona(r) {
 
 // Text for the X intent. Only includes stats that exist.
 export function shareText(r, chainName, url) {
-  const lines = [`My ${r.year} Wallet Wrapped on ${chainName}:`];
+  const lines = [`My ${r.year} Quantum Wrapped on ${chainName}:`];
   if (r.totalCount) lines.push(`• ${r.totalCount}${r.totalComplete ? '' : '+'} transactions`);
   if (r.sentCount) lines.push(`• ${r.sentComplete ? '' : '>'}${r.gasEth} ${r.symbol || 'ETH'} spent on gas`);
   if (r.busiestMonth) lines.push(`• Busiest month: ${r.busiestMonth.name}`);
