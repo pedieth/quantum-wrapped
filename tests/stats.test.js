@@ -75,7 +75,7 @@ test('partial data: no first tx, coverage date, "+" counts', () => {
   assert.equal(r.coveredFrom, '2026-09-02');
   assert.equal(r.totalCount, 2); // union with sent, never below sent
   assert.equal(r.totalComplete, false);
-  const text = shareText(r, 'Ethereum', 'https://pedieth.github.io/wallet-wrapped/');
+  const text = shareText(r, 'Ethereum', 'https://pedieth.github.io/quantum-wrapped/');
   assert.match(text, /2\+ transactions/);
   assert.match(text, />0\.002 ETH/);
 });
