@@ -6,7 +6,7 @@ The yearly recap is Spotify Wrapped, but for your wallet. Paste an address (or a
 
 The quantum check tells you whether a Bitcoin or Ethereum address already has its public key on-chain, how much is sitting behind it, and the simple fix.
 
-Site: https://pedieth.github.io/quantum-wrapped/ (quantum check: https://pedieth.github.io/quantum-wrapped/quantum.html)
+Site: https://wrapped.pedi.loc.cc/ (quantum check: https://wrapped.pedi.loc.cc/quantum.html)
 
 It's a static page. No backend, no wallet connect, no API keys.
 
