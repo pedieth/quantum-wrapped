@@ -1,6 +1,6 @@
 // Fetch layer for the quantum check. Public data only: mempool.space for Bitcoin, Blockscout for Ethereum.
-import { getJSON, resolveAddress, normalizeName, CHAINS, RateLimited } from './api.js?v=9';
-import { parseInput, classifyBtc, classifyEth, p2pkScript, KNOWN_PUBKEYS } from './quantum.js?v=2';
+import { getJSON, resolveAddress, normalizeName, CHAINS, RateLimited } from './api.js?v=10';
+import { parseInput, classifyBtc, classifyEth, p2pkScript, KNOWN_PUBKEYS } from './quantum.js?v=3';
 
 export const MEMPOOL = 'https://mempool.space/api';
 const ETH = CHAINS.eth.base;

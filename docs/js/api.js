@@ -1,5 +1,5 @@
 // Tiny Blockscout v2 client. Uses global fetch (browser or Node 18+).
-import { YEAR, isAddress, computeRecap } from './stats.js?v=7';
+import { YEAR, isAddress, computeRecap, parsePeriod, periodSince } from './stats.js?v=8';
 
 export const CHAINS = {
   eth: { name: 'Ethereum', symbol: 'ETH', guzzler: 0.25, base: 'https://eth.blockscout.com', explorer: 'https://eth.blockscout.com' },
@@ -110,10 +110,11 @@ export async function resolveAddress(input, chain = 'eth') {
 }
 
 /**
- * Walk a paginated list endpoint newest -> oldest until items are older than `year`
- * or `maxPages` is reached. Returns { items, complete }.
+ * Walk a paginated list endpoint newest -> oldest until items are older than `since`
+ * (Jan 1 of `year` by default; null walks to the very first item) or `maxPages` is reached.
+ * Returns { items, complete }.
  */
-export async function paginate(url, { year = YEAR, maxPages = 20, delay = 150, onPage } = {}) {
+export async function paginate(url, { year = YEAR, since = `${year}-01-01`, maxPages = 20, delay = 150, onPage } = {}) {
   const items = [];
   let params = null;
   for (let page = 0; page < maxPages; page++) {
@@ -132,16 +133,39 @@ export async function paginate(url, { year = YEAR, maxPages = 20, delay = 150, o
     onPage?.(page + 1);
     const oldest = batch[batch.length - 1]?.timestamp;
     if (!data?.next_page_params || !batch.length) return { items, complete: true };
-    if (oldest && oldest < `${year}-01-01`) return { items, complete: true };
+    if (since && oldest && oldest < since) return { items, complete: true };
     params = data.next_page_params;
     await sleep(delay);
   }
   return { items, complete: false };
 }
 
-/** Fetch everything the recap needs. onProgress(fraction, label). */
-export async function fetchWalletData(address, chain = 'eth', { onProgress, maxPages = 40 } = {}) {
+/**
+ * The cheap all-time numbers: Blockscout's exact counters, and the wallet's oldest tx
+ * (the transactions list sorted oldest first, one page). Either may fail; the recap then
+ * falls back to what the walk found and says so.
+ */
+export async function fetchAllTime(address, chain = 'eth') {
   const base = `${CHAINS[chain].base}/api/v2/addresses/${address}`;
+  const [c, f] = await Promise.allSettled([
+    getJSON(`${base}/counters`),
+    getJSON(`${base}/transactions?sort=block_number&order=asc`),
+  ]);
+  const counters = c.status === 'fulfilled' && c.value ? c.value : null;
+  const oldest = f.status === 'fulfilled' ? (f.value?.items || [])[0] : null;
+  const firstEver = oldest?.timestamp ? { timestamp: oldest.timestamp, hash: oldest.hash || null } : null;
+  const errors = [c, f].filter((r) => r.status === 'rejected').map((r) => r.reason);
+  return { counters, firstEver, failed: errors.length > 0, rateLimited: errors.some((e) => e instanceof RateLimited) };
+}
+
+/** Fetch everything the recap needs. onProgress(fraction, label). period: 'year' (default) or 'all'. */
+export async function fetchWalletData(address, chain = 'eth', { onProgress, maxPages = 40, period = 'year' } = {}) {
+  period = parsePeriod(period);
+  const all = period === 'all';
+  const since = periodSince(period);
+  const base = `${CHAINS[chain].base}/api/v2/addresses/${address}`;
+  // all time walks the same lists with the same caps; the explorer's counter only fills in past the cap,
+  // because Blockscout's counters can lag or read 0 for wallets it has not counted yet
   const plan = [
     ['sent', `${base}/transactions?filter=from`, maxPages, 'Reading your transactions'],
     ['all', `${base}/transactions`, Math.ceil(maxPages / 2), 'Counting everything that touched you'],
@@ -153,8 +177,9 @@ export async function fetchWalletData(address, chain = 'eth', { onProgress, maxP
   onProgress?.(0, plan[0][3]);
   // the three lists come from different endpoints, so they load side by side.
   // One failing list should not take the others down with it.
+  const allTime = all ? fetchAllTime(address, chain) : null;
   const settled = await Promise.allSettled(plan.map(([key, url, pages, label]) =>
-    paginate(url, { maxPages: pages, onPage: (n) => tick(key, n, label) }).finally(() => tick(key, pages, label))));
+    paginate(url, { since, maxPages: pages, onPage: (n) => tick(key, n, label) }).finally(() => tick(key, pages, label))));
   const out = {};
   const failed = [];
   settled.forEach((r, i) => {
@@ -164,14 +189,19 @@ export async function fetchWalletData(address, chain = 'eth', { onProgress, maxP
   });
   // every stat and the persona come from the sent list; without it there is nothing honest to show
   if (out.sent.error) throw busy(out.sent.error);
+  const extra = allTime ? await allTime : null;
+  if (extra?.failed) failed.push('counters');
   const lists = Object.values(out);
   return {
+    period,
     sentTxs: out.sent.items,
     sentComplete: out.sent.complete,
     allTxs: out.all.items,
     allComplete: out.all.complete,
     transfers: out.transfers.items,
-    rateLimited: lists.some((r) => r.rateLimited || r.error instanceof RateLimited),
+    counters: extra?.counters || null,
+    firstEver: extra?.firstEver || null,
+    rateLimited: lists.some((r) => r.rateLimited || r.error instanceof RateLimited) || !!extra?.rateLimited,
     failed,
     partial: failed.length > 0 || lists.some((r) => r.interrupted),
   };

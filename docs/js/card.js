@@ -1,5 +1,5 @@
 // Draws the 1080x1080 share card onto a canvas. Only stats that exist are drawn.
-import { shortAddr } from './stats.js?v=7';
+import { shortAddr, cardTitle, shortAge } from './stats.js?v=8';
 
 export function drawCard(canvas, r, { chainName, name } = {}) {
   const S = 1080;
@@ -21,7 +21,7 @@ export function drawCard(canvas, r, { chainName, name } = {}) {
   const pad = 80;
   c.fillStyle = '#a99cc4';
   c.font = font(600, 30);
-  c.fillText(`QUANTUM WRAPPED ${r.year} · ${chainName.toUpperCase()}`, pad, 120);
+  c.fillText(cardTitle(r, chainName), pad, 120, S - pad * 2);
 
   c.fillStyle = '#f6f1ff';
   c.font = font(900, 64);
@@ -41,6 +41,8 @@ export function drawCard(canvas, r, { chainName, name } = {}) {
   if (r.topTokens?.length) stats.push(['Top token', r.topTokens[0].symbol]);
   if (r.topCounterparty) stats.push(['Most used', r.topCounterparty.label || shortAddr(r.topCounterparty.hash)]);
   if (r.busiestDay) stats.push(['Busiest day', r.busiestDay.date]);
+  // all time: lead with how long the wallet has been around
+  if (r.period === 'all' && r.firstTx) stats.unshift(['On-chain since', `${r.firstTx.slice(0, 4)}${r.age ? ` · ${shortAge(r.age)}` : ''}`]);
 
   const colW = (S - pad * 2 - 40) / 2;
   stats.slice(0, 6).forEach(([k, v], i) => {
@@ -59,7 +61,7 @@ export function drawCard(canvas, r, { chainName, name } = {}) {
   c.fillText('pedieth.github.io/quantum-wrapped', pad, S - 60);
   if (r.coveredFrom) {
     c.textAlign = 'right';
-    c.fillText(`since ${r.coveredFrom}`, S - pad, S - 60);
+    c.fillText(`${r.period === 'all' ? 'from' : 'since'} ${r.coveredFrom}`, S - pad, S - 60);
     c.textAlign = 'left';
   }
 }

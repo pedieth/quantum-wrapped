@@ -1,5 +1,5 @@
 // Pure functions that turn Blockscout API items into recap stats.
-// No DOM, no fetch — so they run the same in the browser and under `node --test`.
+// No DOM, no fetch, so they run the same in the browser and under `node --test`.
 
 export const YEAR = 2026;
 
@@ -23,6 +23,87 @@ export function utcDay(ts) {
 
 export function inYear(ts, year = YEAR) {
   return utcDay(ts).startsWith(`${year}-`);
+}
+
+// Two recap periods: the calendar year (default) and the wallet's whole history.
+// URLs carry ?period=all; anything else, including no param at all, is the year.
+export const PERIODS = ['year', 'all'];
+export function parsePeriod(v) {
+  return String(v ?? '').trim().toLowerCase() === 'all' ? 'all' : 'year';
+}
+
+export function inPeriod(ts, period = 'year', year = YEAR) {
+  return period === 'all' ? !!ts : inYear(ts, year);
+}
+
+/** Oldest day a list walk needs to reach, or null for "keep going to the very first tx". */
+export function periodSince(period = 'year', year = YEAR) {
+  return period === 'all' ? null : `${year}-01-01`;
+}
+
+/** "in 2026" / "since day one", for copy. */
+export function periodPhrase(r) {
+  return r.period === 'all' ? 'since day one' : `in ${r.year}`;
+}
+
+/** Share card header, upper case like the rest of the card. */
+export function cardTitle(r, chainName = '') {
+  const head = r.period === 'all' ? 'QUANTUM WRAPPED · SINCE DAY ONE' : `QUANTUM WRAPPED ${r.year}`;
+  return chainName ? `${head} · ${chainName.toUpperCase()}` : head;
+}
+
+/** Shareable link. The year is the default, so only the all-time period adds a param and old links stay valid. */
+export function recapUrl(base, { address, chain, period } = {}) {
+  const u = new URL(base);
+  u.search = '';
+  if (address) u.searchParams.set('address', address);
+  if (chain) u.searchParams.set('chain', chain);
+  if (parsePeriod(period) === 'all') u.searchParams.set('period', 'all');
+  return u.toString();
+}
+
+// Blockscout timestamps are ISO 8601 UTC. Returns ms, or NaN.
+export function parseTime(ts) {
+  return Date.parse(String(ts || ''));
+}
+
+/**
+ * How long since the first transaction, in calendar terms (UTC).
+ * { years, months, days, label } where label reads "3 years, 4 months".
+ */
+export function onchainAge(firstTs, now = Date.now()) {
+  const a = new Date(parseTime(firstTs));
+  const b = new Date(typeof now === 'number' ? now : parseTime(now));
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || b < a) return null;
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+  if (b.getUTCDate() < a.getUTCDate()) months -= 1;
+  const years = Math.floor(months / 12);
+  months %= 12;
+  const days = Math.floor((b - a) / 86400000);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  let label;
+  if (years || months) label = [years && plural(years, 'year'), months && plural(months, 'month')].filter(Boolean).join(', ');
+  else label = days ? plural(days, 'day') : 'less than a day';
+  return { years, months, days, label };
+}
+
+/** Compact age for the share card: "10y 4m", "4m", "12d". */
+export function shortAge(age) {
+  if (!age) return '';
+  if (age.years || age.months) return [age.years && `${age.years}y`, age.months && `${age.months}m`].filter(Boolean).join(' ');
+  return age.days ? `${age.days}d` : '<1d';
+}
+
+// a counter of 0, or below what the walk already found, is a counter that has not caught up
+function plausible(n, seen) {
+  return n !== null && n > 0 && n >= seen ? n : null;
+}
+
+// Blockscout counters come back as strings; keep only real non-negative integers.
+function countOf(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 
 export function monthName(m) {
@@ -67,12 +148,22 @@ function topN(map, n) {
  * @param {boolean} input.partial      true if a list failed or was rate-limited part way
  */
 export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete = false,
-  sentComplete = false, transfers = [], partial = false, year = YEAR, symbol = 'ETH', guzzler = 0.25 }) {
+  sentComplete = false, transfers = [], partial = false, year = YEAR, symbol = 'ETH', guzzler = 0.25,
+  period = 'year', counters = null, firstEver = null, now = Date.now() }) {
+  period = parsePeriod(period);
+  const all = period === 'all';
+  const inP = (ts) => inPeriod(ts, period, year);
   const me = lc(address);
-  const sent = sentTxs.filter((t) => inYear(t.timestamp, year) && lc(t.from?.hash) === me);
+  const sent = sentTxs.filter((t) => inP(t.timestamp) && lc(t.from?.hash) === me);
   // sent txs are a subset of all txs; union by hash so a capped "all" list never undercounts
   const allHashes = new Set();
-  for (const t of [...allTxs, ...sent]) if (inYear(t.timestamp, year)) allHashes.add(lc(t.hash));
+  for (const t of [...allTxs, ...sent]) if (inP(t.timestamp)) allHashes.add(lc(t.hash));
+  // All time: a walk that reached the first tx is an exact count. Past the walk's cap, Blockscout's
+  // counter fills in, but only when it is above what we already saw: the counter can lag, and it reads
+  // 0 for wallets the explorer has not counted yet.
+  const walkedAll = allComplete && sentComplete;
+  const txCounter = all && !walkedAll ? countOf(counters?.transactions_count) : null;
+  const useCounter = txCounter !== null && txCounter > allHashes.size;
 
   // gas: only fees the wallet itself paid
   let gasWei = 0n;
@@ -85,7 +176,8 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
   for (const t of sent) {
     const d = utcDay(t.timestamp);
     byDay.set(d, (byDay.get(d) || 0) + 1);
-    const m = Number(d.slice(5, 7));
+    // a year only has one March; all time needs the year in the key ("2021-03")
+    const m = all ? d.slice(0, 7) : Number(d.slice(5, 7));
     byMonth.set(m, (byMonth.get(m) || 0) + 1);
     const to = t.to?.hash;
     if (to && lc(to) !== me) {
@@ -103,7 +195,7 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
   const tokens = new Map();
   const tokenMeta = new Map();
   for (const tr of transfers) {
-    if (!inYear(tr.timestamp, year) || !tr.token) continue;
+    if (!inP(tr.timestamp) || !tr.token) continue;
     if (isSpamToken(tr.token)) continue;
     if (tr.transaction_hash && covered(tr.timestamp) && !sentHashes.has(lc(tr.transaction_hash))) continue;
     const addr = lc(tr.token.address_hash || tr.token.address);
@@ -114,9 +206,22 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
     if (!tokenMeta.has(k)) tokenMeta.set(k, { address: addr, symbol, name: tr.token.name || null });
   }
 
-  const firstTx = sent.length && sentComplete
+  // year: first tx the wallet sent this year. All time: the wallet's very first tx, in or out,
+  // straight from the explorer (oldest first). If that lookup failed, the oldest tx of a walk that
+  // reached the very first tx stands in; a capped walk never guesses.
+  let firstTx = sent.length && sentComplete
     ? sent.map((t) => t.timestamp).sort()[0]
     : null;
+  let firstTxHash = null;
+  if (all) {
+    firstTx = null;
+    const walked = allComplete
+      ? [...allTxs, ...sent].filter((t) => t.timestamp).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1))[0]
+      : null;
+    // take the earlier of the two, so a lagging explorer answer can't skip a tx we saw ourselves
+    const best = [firstEver, walked].filter((t) => t?.timestamp).sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1))[0];
+    if (best) { firstTx = best.timestamp; firstTxHash = best.hash || null; }
+  }
 
   const [busiestDay] = topN(byDay, 1);
   const [busiestMonth] = topN(byMonth, 1);
@@ -124,29 +229,42 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
 
   const recap = {
     year,
+    period,
     address,
     sentCount: sent.length,
     sentComplete,
-    totalCount: allHashes.size,
-    totalComplete: allComplete && sentComplete,
+    totalCount: useCounter ? txCounter : allHashes.size,
+    totalComplete: useCounter || (allComplete && sentComplete),
     // when we stopped paginating before Jan 1, stats only cover this day onward
     coveredFrom: sentComplete || !sent.length ? null : utcDay(sent.map((t) => t.timestamp).sort()[0]),
     gasWei: gasWei.toString(),
     gasEth: formatEth(gasWei),
     activeDays: byDay.size,
     busiestDay: busiestDay ? { date: busiestDay[0], count: busiestDay[1] } : null,
-    busiestMonth: busiestMonth ? { month: busiestMonth[0], name: monthName(busiestMonth[0]), count: busiestMonth[1] } : null,
+    busiestMonth: busiestMonth ? monthStat(busiestMonth) : null,
     topTokens: topN(tokens, 3).map(([k, count]) => ({ ...tokenMeta.get(k), count })),
     distinctTokens: tokens.size,
     topCounterparty: topCp ? { ...labels.get(topCp[0]), count: topCp[1] } : null,
     distinctCounterparties: counterparties.size,
     firstTx,
+    firstTxHash,
+    // all time only: how long the wallet has been around, and the explorer's exact token transfer count
+    age: all && firstTx ? onchainAge(firstTx, now) : null,
+    tokenTransfersCount: all ? plausible(countOf(counters?.token_transfers_count), transfers.length) : null,
     partial: !!partial,
     symbol,
     guzzler,
   };
   recap.persona = persona(recap);
   return recap;
+}
+
+function monthStat([key, count]) {
+  if (typeof key === 'string') {
+    const m = Number(key.slice(5, 7));
+    return { month: m, year: Number(key.slice(0, 4)), name: `${monthName(m)} ${key.slice(0, 4)}`, count };
+  }
+  return { month: key, name: monthName(key), count };
 }
 
 /**
@@ -167,20 +285,25 @@ export function persona(r) {
   const gas = Number(formatEth(r.gasWei || 0, 6).replace('<', ''));
   const sent = r.sentCount || 0;
   // an empty result caused by a failed request says nothing about the wallet
-  if (sent === 0 && r.partial) return { label: 'Unknown', blurb: 'The explorer only gave us part of your year, so no verdict this time.' };
-  if (sent === 0 && !(r.distinctTokens > 0)) return { label: 'Ghost', blurb: 'Not a single outgoing tx this year. Silent, patient, unbothered.' };
+  const all = r.period === 'all';
+  if (sent === 0 && r.partial) return { label: 'Unknown', blurb: `The explorer only gave us part of your ${all ? 'history' : 'year'}, so no verdict this time.` };
+  if (sent === 0 && !(r.distinctTokens > 0)) return { label: 'Ghost', blurb: `Not a single outgoing tx ${all ? 'ever' : 'this year'}. Silent, patient, unbothered.` };
   if (sent === 0) return { label: 'Quiet Mover', blurb: 'No transactions of your own, yet tokens still left the wallet. Apps did the clicking.' };
   if (sent >= 500 || (sent >= 200 && r.distinctTokens >= 15)) return { label: 'Degen', blurb: 'You clicked "confirm" more than most people blink.' };
   if (gas >= (r.guzzler ?? 0.25)) return { label: 'Gas Guzzler', blurb: 'Validators thank you for your service.' };
   if (r.distinctCounterparties >= 25) return { label: 'Explorer', blurb: 'New contract, who dis? You got around.' };
-  if (sent <= 10) return { label: 'Diamond Hands', blurb: 'Barely moved. Conviction or a lost seed phrase — we won\'t ask.' };
+  // the 2026 blurb is kept byte for byte; all-time copy has no em dash
+  if (sent <= 10) return { label: 'Diamond Hands', blurb: all ? 'Barely moved. Conviction or a lost seed phrase, we won\'t ask.' : 'Barely moved. Conviction or a lost seed phrase — we won\'t ask.' };
   if (r.distinctTokens >= 8) return { label: 'Token Collector', blurb: 'A little bit of everything in that bag.' };
   return { label: 'Steady Stacker', blurb: 'Consistent, deliberate, on-chain when it counts.' };
 }
 
 // Text for the X intent. Only includes stats that exist.
 export function shareText(r, chainName, url) {
-  const lines = [`My ${r.year} Quantum Wrapped on ${chainName}:`];
+  const lines = [r.period === 'all'
+    ? `My Quantum Wrapped since day one on ${chainName}:`
+    : `My ${r.year} Quantum Wrapped on ${chainName}:`];
+  if (r.period === 'all' && r.firstTx) lines.push(`• On-chain since ${utcDay(r.firstTx)}${r.age ? ` (${r.age.label})` : ''}`);
   if (r.totalCount) lines.push(`• ${r.totalCount}${r.totalComplete ? '' : '+'} transactions`);
   if (r.sentCount) lines.push(`• ${r.sentComplete ? '' : '>'}${r.gasEth} ${r.symbol || 'ETH'} spent on gas`);
   if (r.busiestMonth) lines.push(`• Busiest month: ${r.busiestMonth.name}`);

@@ -5,7 +5,7 @@
 // public key. Most addresses only show a hash of the key until you spend from them, so the
 // question is simply "has this key been revealed yet, and is anything still sitting behind it".
 
-import { isAddress, formatEth } from './stats.js?v=7';
+import { isAddress, formatEth } from './stats.js?v=8';
 
 const lc = (s) => String(s || '').toLowerCase();
 
