@@ -1,5 +1,5 @@
 // Tiny Blockscout v2 client. Uses global fetch (browser or Node 18+).
-import { YEAR, isAddress } from './stats.js?v=5';
+import { YEAR, isAddress, computeRecap } from './stats.js?v=6';
 
 export const CHAINS = {
   eth: { name: 'Ethereum', symbol: 'ETH', guzzler: 0.25, base: 'https://eth.blockscout.com', explorer: 'https://eth.blockscout.com' },
@@ -121,9 +121,8 @@ export async function paginate(url, { year = YEAR, maxPages = 20, delay = 150, o
     try {
       data = await getJSON(u.toString());
     } catch (e) {
-      if (e instanceof RateLimited) return { items, complete: false, rateLimited: true };
-      // big wallets: keep what we already have instead of failing the whole recap
-      if (items.length) return { items, complete: false };
+      // keep what we already have; with nothing loaded an empty list would look like an empty wallet
+      if (items.length) return { items, complete: false, interrupted: true, rateLimited: e instanceof RateLimited };
       throw e;
     }
     const batch = data?.items || [];
@@ -150,16 +149,43 @@ export async function fetchWalletData(address, chain = 'eth', { onProgress, maxP
   const seen = {};
   const tick = (key, n, label) => { seen[key] = n; const d = Object.values(seen).reduce((a, b) => a + b, 0); onProgress?.(Math.min(1, d / total), label); };
   onProgress?.(0, plan[0][3]);
-  // the three lists come from different endpoints, so they load side by side
-  const results = await Promise.all(plan.map(([key, url, pages, label]) =>
-    paginate(url, { maxPages: pages, onPage: (n) => tick(key, n, label) }).then((r) => { tick(key, pages, label); return [key, r]; })));
-  const out = Object.fromEntries(results);
+  // the three lists come from different endpoints, so they load side by side.
+  // One failing list should not take the others down with it.
+  const settled = await Promise.allSettled(plan.map(([key, url, pages, label]) =>
+    paginate(url, { maxPages: pages, onPage: (n) => tick(key, n, label) }).finally(() => tick(key, pages, label))));
+  const out = {};
+  const failed = [];
+  settled.forEach((r, i) => {
+    const key = plan[i][0];
+    if (r.status === 'fulfilled') out[key] = r.value;
+    else { failed.push(key); out[key] = { items: [], complete: false, error: r.reason }; }
+  });
+  // every stat and the persona come from the sent list; without it there is nothing honest to show
+  if (out.sent.error) throw busy(out.sent.error);
+  const lists = Object.values(out);
   return {
     sentTxs: out.sent.items,
     sentComplete: out.sent.complete,
     allTxs: out.all.items,
     allComplete: out.all.complete,
     transfers: out.transfers.items,
-    rateLimited: Object.values(out).some((r) => r.rateLimited),
+    rateLimited: lists.some((r) => r.rateLimited || r.error instanceof RateLimited),
+    failed,
+    partial: failed.length > 0 || lists.some((r) => r.interrupted),
   };
+}
+
+function busy(e) {
+  return e instanceof RateLimited ? new RateLimited('the explorer is busy, try again in a minute') : e;
+}
+
+/** Fetch and compute in one go: what the page shows. Throws instead of returning a recap built on nothing. */
+export async function loadRecap(address, chain = 'eth', opts = {}) {
+  const data = await fetchWalletData(address, chain, opts);
+  return computeRecap({ address, ...data, symbol: CHAINS[chain].symbol, guzzler: CHAINS[chain].guzzler });
+}
+
+export function errorMessage(e) {
+  if (e instanceof RateLimited) return 'The explorer is busy right now. Try again in a minute.';
+  return `Couldn't load data from Blockscout: ${e.message}. Give it a minute and try again.`;
 }

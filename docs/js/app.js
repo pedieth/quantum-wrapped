@@ -1,6 +1,6 @@
-import { CHAINS, resolveAddress, fetchWalletData } from './api.js?v=6';
-import { computeRecap, shareText, shortAddr, isAddress } from './stats.js?v=5';
-import { drawCard } from './card.js';
+import { CHAINS, resolveAddress, loadRecap, errorMessage } from './api.js?v=7';
+import { shareText, shortAddr, isAddress } from './stats.js?v=6';
+import { drawCard } from './card.js?v=2';
 
 const SITE = 'https://pedieth.github.io/wallet-wrapped/';
 const $ = (s) => document.querySelector(s);
@@ -33,17 +33,16 @@ async function run(input, chain) {
     url.searchParams.set('chain', chain);
     history.replaceState(null, '', url);
 
-    const data = await fetchWalletData(address, chain, {
+    const recap = await loadRecap(address, chain, {
       onProgress: (f, label) => {
         $('#load-label').textContent = label;
         $('#bar-fill').style.width = `${Math.round(f * 100)}%`;
       },
     });
-    const recap = computeRecap({ address, ...data, symbol: CHAINS[chain].symbol, guzzler: CHAINS[chain].guzzler });
-    renderStory(recap, { chain, name, rateLimited: data.rateLimited, shareUrl: url.toString() });
+    renderStory(recap, { chain, name, shareUrl: url.toString() });
   } catch (e) {
     console.error(e);
-    fail(`Couldn't load data from Blockscout: ${e.message}. Give it a minute and try again.`);
+    fail(errorMessage(e));
   }
 }
 
@@ -123,6 +122,7 @@ function renderStory(r, ctx) {
   $('#slides').innerHTML = slides.map((s) =>
     `<article class="slide" style="--a:${s.a};--b:${s.b}">${s.html}</article>`).join('');
   $('#dots').innerHTML = slides.map(() => '<i></i>').join('');
+  $('#partial').hidden = !r.partial;
   show('#story');
 
   const canvas = $('#card');
