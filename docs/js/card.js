@@ -58,7 +58,7 @@ export function drawCard(canvas, r, { chainName, name } = {}) {
 
   c.fillStyle = '#a99cc4';
   c.font = font(600, 28);
-  c.fillText('pedieth.github.io/quantum-wrapped', pad, S - 60);
+c.fillText('wrapped.pedi.loc.cc', pad, S - 60);
   if (r.coveredFrom) {
     c.textAlign = 'right';
     c.fillText(`${r.period === 'all' ? 'from' : 'since'} ${r.coveredFrom}`, S - pad, S - 60);

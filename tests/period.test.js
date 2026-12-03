@@ -15,7 +15,7 @@ const NOW = Date.parse('2026-12-03T12:00:00Z');
 const tx = (hash, ts, to = UNI, from = ME, fee = '1000000000000000') => ({
   hash, timestamp: ts, fee: { value: fee }, from: { hash: from }, to: { hash: to },
 });
-const SITE = 'https://pedieth.github.io/quantum-wrapped/';
+const SITE = 'https://wrapped.pedi.loc.cc/';
 
 test('parsePeriod: only "all" means all time, everything else is the year', () => {
   assert.equal(parsePeriod('all'), 'all');
