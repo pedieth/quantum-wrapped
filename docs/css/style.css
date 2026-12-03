@@ -100,3 +100,40 @@ footer a { color: var(--fg); }
 .actions { flex-wrap: wrap; }
 .actions [hidden] { display: none; }
 #share { flex-basis: 100%; }
+
+/* nav: yearly recap and quantum check side by side */
+nav.top { display: flex; justify-content: center; gap: 8px; padding: 14px 16px 0; position: relative; z-index: 3; }
+nav.top a {
+  color: var(--muted); text-decoration: none; font-weight: 700; font-size: 15px;
+  padding: 10px 16px; border-radius: 99px; border: 1px solid #2c2140; background: #150d24;
+}
+nav.top a[aria-current=page] { color: var(--fg); background: #1d1233; border-color: var(--g2); }
+nav.top a.q { color: var(--fg); border-color: #3a2a59; }
+nav.top a.q[aria-current=page] { border-color: var(--g3); box-shadow: 0 0 0 1px var(--g3) inset; }
+nav.top a b {
+  font-size: 10px; text-transform: uppercase; letter-spacing: .12em; margin-left: 6px; padding: 2px 6px; border-radius: 99px;
+  color: #0b0614; background: linear-gradient(90deg, var(--g3), var(--g2)); vertical-align: 2px;
+}
+
+/* quantum check */
+body.page main { overflow: visible; }
+.qcard { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 18px; background: #150d24; border: 1px solid #2c2140; }
+.qcard p { margin: 0; line-height: 1.45; }
+.qaddr { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; word-break: break-all; }
+.risk { display: flex; align-items: baseline; gap: 12px; font-size: clamp(40px, 12vw, 56px); font-weight: 900; letter-spacing: -.03em; line-height: 1; }
+.risk span { font-size: 12px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.risk-low { color: #34d399; }
+.risk-medium { color: #fbbf24; }
+.risk-high { color: #ff6b8b; }
+.risk-depends { color: var(--g3); }
+.today { font-size: 14px; color: var(--muted); margin-top: -4px !important; }
+.why { font-size: 17px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; }
+.facts div { background: #1d1233; border-radius: 12px; padding: 10px 12px; }
+.facts dt { font-size: 12px; color: var(--muted); }
+.facts dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.fix { font-size: 15px; }
+.explain { color: var(--muted); font-size: 14px; }
+.explain summary { cursor: pointer; color: var(--fg); }
+.explain p { margin: 10px 0 0; line-height: 1.5; }
+button:disabled { opacity: .6; cursor: progress; }
