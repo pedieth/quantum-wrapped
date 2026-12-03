@@ -12,7 +12,7 @@ Everything runs in the browser against the public [Blockscout](https://www.block
 
 - `/addresses/{addr}/transactions?filter=from` — txs you sent. Gas, busiest day/month, top counterparty and first tx come from these.
 - `/addresses/{addr}/transactions` — everything that touched the address, for the total count.
-- `/addresses/{addr}/token-transfers?filter=from` — tokens you sent, for the top-tokens slide. Using only outgoing transfers keeps airdrop spam out.
+- `/addresses/{addr}/token-transfers?filter=from` — tokens you sent, for the top-tokens slide. Spam contracts fake Transfer events from big wallets, so a transfer only counts if it happened in a tx you sent. Tokens with fewer than 50 holders or spammy names are skipped, and the same symbol from different contracts counts once.
 - `/search?q=name.eth` — ENS lookup.
 
 Lists are walked newest to oldest until they cross Jan 1 2026 (UTC) or hit a page cap (20 pages for sent txs, 10 for the others, 50 items each). Requests are spaced out and 429s back off and retry. If a cap is hit before Jan 1, the recap says so: counts get a `+`, gas gets a `>`, and the first-tx stat is dropped instead of guessed. Slides with nothing to show are skipped.
