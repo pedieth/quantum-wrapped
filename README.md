@@ -2,7 +2,7 @@
 
 Your on-chain year, plus a quantum check for your address. Formerly Wallet Wrapped.
 
-The yearly recap is Spotify Wrapped, but for your wallet. Paste an address (or an ENS name), pick a chain (Ethereum, Base, Arbitrum, Optimism, Polygon or Robinhood Chain), and flip through your 2026 on-chain year: transactions, gas burned, busiest day and month, the tokens you moved most, the contract you kept going back to, and a persona. The last slide is a share card you can download or post.
+The yearly recap is Spotify Wrapped, but for your wallet. Paste an address (or an ENS name), pick a chain (Ethereum, Base, Arbitrum, Optimism, Polygon or Robinhood Chain), and flip through your 2026 on-chain year (or switch to Since day one for the wallet's whole history): transactions, gas burned, busiest day and month, the tokens you moved most, the contract you kept going back to, and a persona. The last slide is a share card you can download or post.
 
 The quantum check tells you whether a Bitcoin or Ethereum address already has its public key on-chain, how much is sitting behind it, and the simple fix.
 
@@ -21,11 +21,20 @@ Everything runs in the browser against the public [Blockscout](https://www.block
 
 Lists are walked newest to oldest until they cross Jan 1 2026 (UTC) or hit a page cap (20 pages for sent txs, 10 for the others, 50 items each). Requests are spaced out and 429s back off and retry. If a cap is hit before Jan 1, the recap says so: counts get a `+`, gas gets a `>`, and the first-tx stat is dropped instead of guessed. Slides with nothing to show are skipped.
 
+### Since day one
+
+The switch at the top of the Recap tab flips between 2026 (the default) and Since day one. Since day one runs the same slides over the wallet's whole history and adds its first transaction and how long it has been on-chain. It walks the same lists with the same page caps, just without stopping at Jan 1, and makes two cheap extra calls:
+
+- `/addresses/{addr}/transactions?sort=block_number&order=asc`: one page, oldest first. Its first item is the wallet's first transaction, in or out.
+- `/addresses/{addr}/counters`: exact all-time `transactions_count` and `token_transfers_count`. Blockscout's counters can lag or read 0 for wallets it hasn't counted yet, so the counter is only used when the walk was capped and the counter is above what the walk already saw. Otherwise the walk's own count is shown, with a `+` if it was capped.
+
+If either call fails the recap still shows, flagged as partial, and the first transaction falls back to the walk only when the walk reached the very first tx. Switching periods doesn't reload the page, and each period's recap is cached, so switching back is instant.
+
 All the number crunching lives in `docs/js/stats.js` as pure functions, so it's easy to test and reuse.
 
 Persona rules (first match wins): Ghost (no sent txs) → Degen (500+ sent, or 200+ with 15+ tokens) → Gas Guzzler (≥0.25 ETH gas) → Explorer (25+ distinct counterparties) → Diamond Hands (≤10 sent) → Token Collector (8+ tokens) → Steady Stacker.
 
-Shareable links: `?address=0x…&chain=eth` (or `base`, `arbitrum`, `optimism`, `polygon`, `robinhood`, or an ENS name as the address).
+Shareable links: `?address=0x…&chain=eth` (or `base`, `arbitrum`, `optimism`, `polygon`, `robinhood`, or an ENS name as the address). Add `&period=all` for Since day one; links without it open 2026, so older links keep working.
 
 ## Quantum check
 
