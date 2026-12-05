@@ -1,5 +1,10 @@
 # Quantum Wrapped
 
+<p align="center">
+  <img src="docs/img/banner.png" alt="Quantum Wrapped" width="640">
+</p>
+
+
 Your on-chain year, plus a quantum check for your address. Formerly Wallet Wrapped.
 
 The yearly recap is Spotify Wrapped, but for your wallet. Paste an address (or an ENS name), pick a chain (Ethereum, Base, Arbitrum, Optimism, Polygon or Robinhood Chain), and flip through your 2026 on-chain year (or switch to Since day one for the wallet's whole history): transactions, gas burned, busiest day and month, the tokens you moved most, the contract you kept going back to, and a persona. The last slide is a share card you can download or post.
