@@ -2,7 +2,7 @@ import { CHAINS, resolveAddress, loadRecap, errorMessage } from './api.js?v=10';
 import { shareText, shortAddr, isAddress, parsePeriod, recapUrl, YEAR } from './stats.js?v=8';
 import { drawCard } from './card.js?v=4';
 
-const SITE = 'https://wrapped.pedi.loc.cc/';
+const SITE = 'https://quantum-wrapped.pages.dev/';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const fmt = (n) => Number(n).toLocaleString('en-US');
