@@ -1,9 +1,10 @@
 # Quantum Wrapped
 
+[![test](https://github.com/pedieth/quantum-wrapped/actions/workflows/test.yml/badge.svg)](https://github.com/pedieth/quantum-wrapped/actions/workflows/test.yml) [![codeql](https://github.com/pedieth/quantum-wrapped/actions/workflows/codeql.yml/badge.svg)](https://github.com/pedieth/quantum-wrapped/actions/workflows/codeql.yml) [![live-smoke](https://github.com/pedieth/quantum-wrapped/actions/workflows/live-smoke.yml/badge.svg)](https://github.com/pedieth/quantum-wrapped/actions/workflows/live-smoke.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 <p align="center">
   <img src="docs/img/banner.png" alt="Quantum Wrapped" width="640">
 </p>
-
 
 Your on-chain year, plus a quantum check for your address. Formerly Wallet Wrapped.
 
