@@ -41,6 +41,36 @@ export function periodSince(period = 'year', year = YEAR) {
   return period === 'all' ? null : `${year}-01-01`;
 }
 
+/**
+ * The period as unix seconds: start (Jan 1 00:00 UTC of the year, null for all time) and end
+ * (Jan 1 of the next year once that is in the past, else null meaning "up to now").
+ * The end matters from January on: without it next year's txs would be counted and fill the page caps.
+ */
+export function periodBounds(period = 'year', year = YEAR, now = Date.now()) {
+  if (parsePeriod(period) === 'all') return { start: null, end: null };
+  const start = Date.UTC(year, 0, 1) / 1000;
+  const endMs = Date.UTC(year + 1, 0, 1);
+  return { start, end: now >= endMs ? endMs / 1000 : null };
+}
+
+/**
+ * One row of the explorer's Etherscan-style txlist -> the Blockscout v2 item fields the recap reads.
+ * Fee is gasUsed * gasPrice, which is the whole fee on Ethereum (failed txs still pay).
+ * `to.bare` marks an address with no label or contract flag yet.
+ */
+export function fromTxList(row = {}) {
+  const ts = Number(row.timeStamp);
+  return {
+    hash: row.hash,
+    timestamp: Number.isFinite(ts) ? new Date(ts * 1000).toISOString() : null,
+    nonce: Number(row.nonce),
+    from: { hash: row.from },
+    to: row.to ? { hash: row.to, bare: true } : null,
+    fee: { value: (BigInt(row.gasUsed || 0) * BigInt(row.gasPrice || 0)).toString() },
+    status: row.isError === '1' ? 'error' : 'ok',
+  };
+}
+
 /** "in 2026" / "since day one", for copy. */
 export function periodPhrase(r) {
   return r.period === 'all' ? 'since day one' : `in ${r.year}`;
@@ -149,7 +179,7 @@ function topN(map, n) {
  */
 export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete = false,
   sentComplete = false, transfers = [], partial = false, year = YEAR, symbol = 'ETH', guzzler = 0.25,
-  period = 'year', counters = null, firstEver = null, now = Date.now() }) {
+  period = 'year', counters = null, firstEver = null, sentTotal = null, now = Date.now() }) {
   period = parsePeriod(period);
   const all = period === 'all';
   const inP = (ts) => inPeriod(ts, period, year);
@@ -183,7 +213,7 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
     if (to && lc(to) !== me) {
       const k = lc(to);
       counterparties.set(k, (counterparties.get(k) || 0) + 1);
-      if (!labels.has(k)) labels.set(k, { hash: to, label: addressLabel(t.to), isContract: !!t.to?.is_contract });
+      if (!labels.has(k)) labels.set(k, t.to.bare ? { hash: to, label: null, bare: true } : { hash: to, label: addressLabel(t.to), isContract: !!t.to?.is_contract });
     }
   }
 
@@ -223,6 +253,13 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
     if (best) { firstTx = best.timestamp; firstTxHash = best.hash || null; }
   }
 
+  // A capped sent list undercounts: past the cap, the nonce delta for the period is the exact count.
+  // Only trusted when the walk was capped and the nonce count is at least what the walk saw.
+  const nonceSent = sentComplete ? null : countOf(sentTotal);
+  const exactSent = nonceSent !== null && nonceSent >= sent.length ? nonceSent : null;
+  const sentCount = exactSent ?? sent.length;
+  const walkedTotal = useCounter ? txCounter : allHashes.size;
+
   const [busiestDay] = topN(byDay, 1);
   const [busiestMonth] = topN(byMonth, 1);
   const [topCp] = topN(counterparties, 1);
@@ -231,9 +268,12 @@ export function computeRecap({ address, sentTxs = [], allTxs = [], allComplete =
     year,
     period,
     address,
-    sentCount: sent.length,
+    sentCount,
+    // the count is exact (walk complete, or nonce delta); sentComplete still says whether gas etc. cover every tx
+    sentCountComplete: sentComplete || exactSent !== null,
     sentComplete,
-    totalCount: useCounter ? txCounter : allHashes.size,
+    // every sent tx is also a tx that touched the wallet
+    totalCount: Math.max(walkedTotal, sentCount),
     totalComplete: useCounter || (allComplete && sentComplete),
     // when we stopped paginating before Jan 1, stats only cover this day onward
     coveredFrom: sentComplete || !sent.length ? null : utcDay(sent.map((t) => t.timestamp).sort()[0]),

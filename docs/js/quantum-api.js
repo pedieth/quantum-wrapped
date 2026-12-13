@@ -1,6 +1,6 @@
 // Fetch layer for the quantum check. Public data only: mempool.space for Bitcoin, Blockscout for Ethereum.
-import { getJSON, resolveAddress, normalizeName, CHAINS, RateLimited } from './api.js?v=10';
-import { parseInput, classifyBtc, classifyEth, p2pkScript, KNOWN_PUBKEYS } from './quantum.js?v=3';
+import { getJSON, resolveAddress, normalizeName, CHAINS, RateLimited, nonceAt } from './api.js?v=11';
+import { parseInput, classifyBtc, classifyEth, p2pkScript, KNOWN_PUBKEYS, siblingAddress } from './quantum.js?v=4';
 
 export const MEMPOOL = 'https://mempool.space/api';
 const ETH = CHAINS.eth.base;
@@ -31,18 +31,33 @@ async function addressStats(address) {
 
 export async function checkBtc({ address, type }) {
   if (type === 'p2pk') return classifyBtc({ address, type, stats: await pubkeyStats(address) });
-  const stats = await addressStats(address);
   const known = KNOWN_PUBKEYS[address];
-  const extra = known ? await pubkeyStats(known) : null;
-  return classifyBtc({ address, type, stats, pubkeyStats: extra });
+  // 1... and bc1q... addresses of the same key: spending from either one reveals it
+  const sibling = await siblingAddress(address, type).catch(() => null);
+  const [stats, extra, siblingStats] = await Promise.all([
+    addressStats(address),
+    known ? pubkeyStats(known) : null,
+    // best effort: if the twin can't be read, the check still answers for the address itself
+    sibling ? getJSON(`${MEMPOOL}/address/${sibling.address}`, { source: 'mempool.space', retries: 1 }).catch(() => null) : null,
+  ]);
+  return classifyBtc({ address, type, stats, pubkeyStats: extra, sibling, siblingStats });
 }
 
 // the account nonce is the number of txs it has sent; this is the source of truth for "has it signed anything"
-async function nonce(address) {
-  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionCount', params: [address, 'latest'] });
-  const d = await getJSON(`${ETH}/api/eth-rpc`, { retries: 2, init: { method: 'POST', body, headers: { 'content-type': 'application/json' } } });
-  if (typeof d?.result !== 'string') throw new Error('no nonce');
-  return Number(BigInt(d.result));
+const nonce = (address) => nonceAt('eth', address, 'latest', { retries: 2 });
+
+// The same key signs on every EVM chain. An address that never sent on Ethereum may have sent on an L2,
+// which exposes the key just the same. Only asked when the mainnet nonce is 0; a chain that fails is reported.
+export const OTHER_EVM = ['base', 'arbitrum', 'optimism', 'polygon', 'robinhood'];
+async function sentOnOtherChains(address) {
+  const settled = await Promise.allSettled(OTHER_EVM.map((c) => nonceAt(c, address, 'latest', { retries: 0, timeout: 8000 })));
+  const sentElsewhere = [];
+  const unchecked = [];
+  settled.forEach((r, i) => {
+    const chain = CHAINS[OTHER_EVM[i]].name;
+    if (r.status === 'fulfilled') { if (r.value > 0) sentElsewhere.push({ chain, count: r.value }); } else unchecked.push(chain);
+  });
+  return { sentElsewhere, unchecked };
 }
 
 export async function checkEth(address) {
@@ -56,7 +71,9 @@ export async function checkEth(address) {
     const d = await getJSON(`${ETH}/api/v2/addresses/${address}/transactions?filter=from`);
     sentAny = Boolean(d?.items?.length);
   }
-  return classifyEth({ address, info, sent, sentAny });
+  const isContract = Boolean(info?.is_contract) && info?.proxy_type !== 'eip7702';
+  const elsewhere = !isContract && !sentAny && !(sent > 0) ? await sentOnOtherChains(address) : {};
+  return classifyEth({ address, info, sent, sentAny, ...elsewhere });
 }
 
 /** What the page calls. Returns a result object from quantum.js, or throws BadInput / RateLimited / Error. */

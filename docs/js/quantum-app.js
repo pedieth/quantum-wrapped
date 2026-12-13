@@ -1,5 +1,5 @@
-import { runCheck, quantumError } from './quantum-api.js?v=3';
-import { RISK_LABEL } from './quantum.js?v=3';
+import { runCheck, quantumError } from './quantum-api.js?v=4';
+import { RISK_LABEL } from './quantum.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);

@@ -1,6 +1,6 @@
-import { CHAINS, resolveAddress, loadRecap, errorMessage } from './api.js?v=10';
-import { shareText, shortAddr, isAddress, parsePeriod, recapUrl, YEAR } from './stats.js?v=8';
-import { drawCard } from './card.js?v=4';
+import { CHAINS, resolveAddress, loadRecap, errorMessage, rememberRecap } from './api.js?v=11';
+import { shareText, shortAddr, isAddress, parsePeriod, recapUrl, YEAR } from './stats.js?v=9';
+import { drawCard } from './card.js?v=5';
 
 const SITE = 'https://quantum-wrapped.pages.dev/';
 const $ = (s) => document.querySelector(s);
@@ -67,9 +67,9 @@ async function run(input, chain, period = 'year') {
           $('#bar-fill').style.width = `${Math.round(f * 100)}%`;
         },
       });
-      // a run that was switched away from keeps loading and lands in the cache for later
-      recaps.set(key, pending);
-      pending.catch(() => recaps.delete(key));
+      // a run that was switched away from keeps loading and lands in the cache for later;
+      // failed and partial recaps are dropped from the cache so the next visit retries
+      rememberRecap(recaps, key, pending);
     }
     const recap = await pending;
     if (stale()) return;
@@ -122,7 +122,7 @@ function slidesFor(r, ctx) {
     s.push({ a: '#8b5cf6', b: '#22d3ee', html: `
       <p class="eyebrow">Transactions</p>
       <p class="big">${fmt(r.totalCount)}${r.totalComplete ? '' : '+'}</p>
-      <p>transactions touched this wallet ${when}${r.sentCount ? `, ${fmt(r.sentCount)}${r.sentComplete ? '' : '+'} of them sent by you` : ''}.</p>
+      <p>transactions touched this wallet ${when}${r.sentCount ? `, ${fmt(r.sentCount)}${(r.sentCountComplete ?? r.sentComplete) ? '' : '+'} of them sent by you` : ''}.</p>
       ${r.firstTx && !all ? `<p class="sub">Your first move of the year: ${esc(new Date(r.firstTx).toUTCString().slice(0, 16))}.</p>` : ''}
       ${partial}` });
   }
@@ -131,7 +131,7 @@ function slidesFor(r, ctx) {
     s.push({ a: '#f59e0b', b: '#ff3d8b', html: `
       <p class="eyebrow">Gas</p>
       <p class="big">${r.sentComplete ? '' : '>'}${esc(r.gasEth)}</p>
-      <p>${esc(r.symbol || 'ETH')} burned on fees across ${fmt(r.sentCount)}${r.sentComplete ? '' : '+'} transactions you sent.</p>
+      <p>${esc(r.symbol || 'ETH')} burned on fees across ${fmt(r.sentCount)}${(r.sentCountComplete ?? r.sentComplete) ? '' : '+'} transactions you sent.</p>
       ${partial}` });
   }
 

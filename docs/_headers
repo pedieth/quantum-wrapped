@@ -1,0 +1,10 @@
+# Cloudflare Pages response headers (GitHub Pages ignores this file).
+# JS and CSS are always requested with a ?v= version that is bumped on every change (tests/assets.test.js
+# checks every reference agrees), so they can be cached for an hour instead of revalidated on every visit.
+# HTML keeps the default (revalidate every time) so a deploy shows up at once.
+/js/*
+  Cache-Control: public, max-age=3600
+/css/*
+  Cache-Control: public, max-age=3600
+/img/*
+  Cache-Control: public, max-age=86400
