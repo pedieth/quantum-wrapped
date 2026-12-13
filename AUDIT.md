@@ -136,5 +136,5 @@ H1 brings vitalik from 100.8 s and 82 requests to 65 s and 25 requests. The rema
 - I didn't find a live BTC address whose twin has spent while it hasn't. The twin logic is checked against the BIP173 vector and with mocked stats.
 - The later live re-check of vitalik's quantum result on the fixed branch hit the eth-rpc budget (from my own testing). It fell back correctly to the sent list (High, exposed) but without the count.
 
-## Files changed (branch `audit-fixes`, 2 commits on top of `6ad7c54`)
+## Files changed (branch `audit-fixes`, commits b837dec, 43b4014 and the AUDIT.md commits on top of `6ad7c54`)
 `docs/js/api.js`, `docs/js/stats.js`, `docs/js/quantum.js`, `docs/js/quantum-api.js`, `docs/js/app.js`, `docs/js/card.js`, `docs/js/quantum-app.js`, `docs/index.html`, `docs/quantum.html`, `docs/_headers` (new), `docs/404.html` (new), `scripts/recap.mjs`, `README.md`, `tests/audit.test.js` (new), `tests/period.test.js`, `tests/resolve.test.js`, `AUDIT.md` (this file).
