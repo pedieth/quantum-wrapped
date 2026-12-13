@@ -3,7 +3,7 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { computeRecap, periodBounds, fromTxList } from '../docs/js/stats.js';
-import { fetchWalletData, loadRecap, getJSON, retryWait, rememberRecap, RateLimited, CHAINS } from '../docs/js/api.js';
+import { fetchWalletData, loadRecap, getJSON, retryWait, rememberRecap, RateLimited, CHAINS, apiPaused, resetApiBudget } from '../docs/js/api.js';
 import { keyHash, siblingAddress, p2wpkhAddress, classifyBtc, classifyEth } from '../docs/js/quantum.js';
 import { runCheck } from '../docs/js/quantum-api.js';
 
@@ -11,7 +11,7 @@ const ME = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045';
 const ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 const OTHER = '0x1111111111111111111111111111111111111111';
 const realFetch = globalThis.fetch;
-afterEach(() => { globalThis.fetch = realFetch; });
+afterEach(() => { globalThis.fetch = realFetch; resetApiBudget(); });
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'retry-after': '0.001', ...headers },
 });
@@ -146,6 +146,17 @@ test('eth: txlist unavailable or rate-limited falls back to the page walk at onc
     assert.equal(calls.filter((u) => u.searchParams.get('action') === 'txlist').length, 1, 'no retries on the small /api budget');
     assert.ok(Date.now() - t0 < 1000);
   }
+});
+
+test('eth: once the /api budget is spent, later recaps in the tab skip it instead of waiting on another 429', async () => {
+  const far = () => json({}, 429, { 'x-ratelimit-reset': '1390000' });
+  mock({ txlist: far });
+  await loadRecap(ME, 'eth', { now: Date.parse('2026-12-13T00:00:00Z') });
+  assert.equal(apiPaused('eth'), true);
+  const calls = mock({ txlist: far });
+  await loadRecap(ME, 'eth', { now: Date.parse('2026-12-13T00:00:00Z') });
+  assert.equal(calls.filter((u) => u.pathname === '/api').length, 0);
+  assert.equal(apiPaused('base'), false, 'each explorer has its own budget');
 });
 
 test('eth: a full txlist page (10,000 rows) is reported as capped, never as complete', async () => {

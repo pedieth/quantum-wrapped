@@ -42,7 +42,11 @@ export async function getJSON(url, { retries = 4, init = {}, source = 'Blockscou
       // window is that far off, retrying only burns time, so give up now and let the caller fall back
       const far = res.status === 429 && Number(res.headers.get('x-ratelimit-reset')) > 60000;
       if (i >= retries || far) {
-        if (res.status === 429) throw new RateLimited(`${source} rate limit hit`);
+        if (res.status === 429) {
+          const e = new RateLimited(`${source} rate limit hit`);
+          e.resetMs = Number(res.headers.get('x-ratelimit-reset')) || 0;
+          throw e;
+        }
         throw new Error(`${source} error ${res.status}`);
       }
       const wait = retryWait(res.headers, i);
@@ -177,6 +181,18 @@ export async function fetchAllTime(address, chain = 'eth') {
 }
 
 // ---- Etherscan-compatible endpoints that every Blockscout instance also serves ----
+// They share a small per-IP budget (about 10 calls per half hour, separate from the v2 API). Once it is
+// spent, remember until when, so later recaps in this tab go straight to the page walk.
+const apiPausedUntil = {};
+export function apiPaused(chain, now = Date.now()) { return (apiPausedUntil[chain] || 0) > now; }
+async function etherscanApi(chain, fn) {
+  if (apiPaused(chain)) throw new RateLimited('explorer /api budget spent');
+  try { return await fn(); } catch (e) {
+    if (e instanceof RateLimited && e.resetMs > 60000) apiPausedUntil[chain] = Date.now() + e.resetMs;
+    throw e;
+  }
+}
+export function resetApiBudget() { for (const k of Object.keys(apiPausedUntil)) delete apiPausedUntil[k]; }
 
 /** Last block at or before a unix time (seconds). Jan 1 of a known year comes from the table, no request. */
 export async function blockAt(chain, unixSec) {
@@ -185,7 +201,7 @@ export async function blockAt(chain, unixSec) {
     const known = CHAINS[chain].yearStart?.[d0.getUTCFullYear()];
     if (Number.isSafeInteger(known)) return known;
   }
-  const d = await getJSON(`${CHAINS[chain].base}/api?module=block&action=getblocknobytime&timestamp=${unixSec}&closest=before`, { retries: 0, timeout: 10000 });
+  const d = await etherscanApi(chain, () => getJSON(`${CHAINS[chain].base}/api?module=block&action=getblocknobytime&timestamp=${unixSec}&closest=before`, { retries: 0, timeout: 10000 }));
   const n = Number(d?.result?.blockNumber);
   if (!Number.isSafeInteger(n) || n < 0) throw new Error('no block number');
   return n;
@@ -195,7 +211,7 @@ export async function blockAt(chain, unixSec) {
 export async function nonceAt(chain, address, tag = 'latest', { retries = 2, timeout = 15000 } = {}) {
   const t = typeof tag === 'number' ? `0x${tag.toString(16)}` : tag;
   const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionCount', params: [address, t] });
-  const d = await getJSON(`${CHAINS[chain].base}/api/eth-rpc`, { retries, timeout, init: { method: 'POST', body, headers: { 'content-type': 'application/json' } } });
+  const d = await etherscanApi(chain, () => getJSON(`${CHAINS[chain].base}/api/eth-rpc`, { retries, timeout, init: { method: 'POST', body, headers: { 'content-type': 'application/json' } } }));
   if (typeof d?.result !== 'string' || !/^0x[0-9a-f]+$/i.test(d.result)) throw new Error('no nonce');
   return Number(BigInt(d.result));
 }
@@ -215,7 +231,7 @@ export async function fetchTxList(address, chain = 'eth', period = 'year', { now
   for (const [k, v] of Object.entries({ module: 'account', action: 'txlist', address, startblock: from, sort: 'desc', page: 1, offset: TXLIST_MAX })) u.searchParams.set(k, v);
   if (to !== null) u.searchParams.set('endblock', to);
   // no retries: on any trouble the caller falls back to the page walk, which has its own backoff
-  const d = await getJSON(u.toString(), { retries: 0, timeout: 30000 });
+  const d = await etherscanApi(chain, () => getJSON(u.toString(), { retries: 0, timeout: 30000 }));
   if (d?.status === '0' && /no transactions/i.test(d?.message || '')) return { items: [], complete: true };
   if (!Array.isArray(d?.result)) throw new Error('txlist unavailable');
   return { items: d.result.map(fromTxList), complete: d.result.length < TXLIST_MAX };
