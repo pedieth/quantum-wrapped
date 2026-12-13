@@ -19,6 +19,12 @@
   <meta name="twitter:image" content="https://quantum-wrapped.pages.dev/img/banner.png">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
   <link rel="stylesheet" href="css/style.css?v=6">
+  <!-- fetch the module graph in one round trip instead of html -> quantum-app.js -> its imports -> theirs -->
+  <link rel="modulepreload" href="js/quantum-app.js?v=4">
+  <link rel="modulepreload" href="js/quantum-api.js?v=4">
+  <link rel="modulepreload" href="js/quantum.js?v=4">
+  <link rel="modulepreload" href="js/api.js?v=11">
+  <link rel="modulepreload" href="js/stats.js?v=9">
 </head>
 <body class="page">
   <nav class="top" aria-label="Pages">
@@ -53,6 +59,6 @@
     · <a href="./">Recap</a>
   </footer>
 
-  <script type="module" src="js/quantum-app.js?v=3"></script>
+  <script type="module" src="js/quantum-app.js?v=4"></script>
 </body>
 </html>

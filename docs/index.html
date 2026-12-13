@@ -19,6 +19,12 @@
   <meta name="twitter:image" content="https://quantum-wrapped.pages.dev/img/banner.png">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
   <link rel="stylesheet" href="css/style.css?v=6">
+  <!-- fetch the module graph in one round trip instead of html -> app.js -> its imports -->
+  <link rel="modulepreload" href="js/app.js?v=11">
+  <link rel="modulepreload" href="js/api.js?v=11">
+  <link rel="modulepreload" href="js/stats.js?v=9">
+  <link rel="modulepreload" href="js/card.js?v=5">
+  <link rel="preconnect" href="https://eth.blockscout.com" crossorigin>
 </head>
 <body>
   <nav class="top" aria-label="Pages">
@@ -71,6 +77,6 @@
     · data: <a href="https://www.blockscout.com/" target="_blank" rel="noopener">Blockscout</a>
   </footer>
 
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

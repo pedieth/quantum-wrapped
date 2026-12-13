@@ -253,7 +253,9 @@ test('fetchWalletData year: same requests as before, no counters', async () => {
     counters: () => { throw new Error('year mode should not ask for counters'); },
     oldest: () => { throw new Error('year mode should not ask for the oldest tx'); },
   });
-  const r = await loadRecap(ME, 'eth');
+  // audit-fixes: Ethereum now tries the one-request txlist first (see fetch.test.js); a chain
+  // without it still makes exactly the same three walks as before
+  const r = await loadRecap(ME, 'base');
   assert.equal(r.period, 'year');
   assert.equal(r.sentCount, 2);
   assert.deepEqual(calls.map((u) => u.pathname.split('/').pop() + u.search).sort(),

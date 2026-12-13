@@ -24,7 +24,9 @@ Everything runs in the browser against the public [Blockscout](https://www.block
 - `/addresses/{addr}/token-transfers?filter=from`: tokens you sent, for the top-tokens slide. Spam contracts fake Transfer events from big wallets, so a transfer only counts if it happened in a tx you sent. Tokens with fewer than 50 holders or spammy names are skipped, and the same symbol from different contracts counts once.
 - `/search?q=name.eth`: ENS lookup.
 
-Lists are walked newest to oldest until they cross Jan 1 2026 (UTC) or hit a page cap (20 pages for sent txs, 10 for the others, 50 items each). Requests are spaced out and 429s back off and retry. If a cap is hit before Jan 1, the recap says so: counts get a `+`, gas gets a `>`, and the first-tx stat is dropped instead of guessed. Slides with nothing to show are skipped.
+On Ethereum the two transaction lists come from one request instead: the explorer's Etherscan-style `/api?module=account&action=txlist&startblock=<Jan 1 block>` returns the whole year (up to 10,000 txs) at once, and the top counterparty's label is looked up with one `/api/v2/addresses/{addr}` call. That endpoint shares a small per-IP budget (about 10 calls per half hour) with `/api/eth-rpc`, so it is tried once, without retries, and anything unexpected falls back to the page walk. It is only used where `gasUsed * gasPrice` is the whole fee; OP-stack chains add an L1 fee it does not include.
+
+Lists are walked newest to oldest until they cross Jan 1 2026 (UTC) or hit a page cap (40 pages for sent txs, 20 for the others, 50 items each). After Dec 31 the year also gets an end block, so the next year's txs are never counted. Requests are spaced out and 429s back off and retry (honouring `Retry-After` and Blockscout's `x-ratelimit-reset`; a window that resets minutes away fails at once). If the sent list is capped, the exact number of txs sent in the period comes from the account nonce at Jan 1 and now (`eth_getTransactionCount` at a block). If a cap is hit before Jan 1, the recap says so: counts get a `+` unless the nonce made them exact, gas gets a `>`, and the first-tx stat is dropped instead of guessed. Slides with nothing to show are skipped. Partial recaps are not cached, so switching periods retries them.
 
 ### Since day one
 
@@ -52,8 +54,9 @@ Bitcoin, via [mempool.space](https://mempool.space/docs/api/rest) (`/api/address
 - P2PK and Taproot (`bc1p`): the key is in the output itself, so exposed whenever it holds funds.
 - P2PKH (`1`), P2SH (`3`), P2WPKH and P2WSH (`bc1q`): exposed once the address has spent (confirmed or in the mempool). Never spent means only the hash is on-chain.
 - The genesis address `1A1z…DivfNa` is a special case: its key was paid directly in the genesis block, so it's exposed even though the address never spent.
+- A `1…` address and a `bc1q…` (P2WPKH) address of the same key share its hash, so the check also looks up the twin address. If the twin has spent, the key is exposed for both. (A nested SegWit `3…` twin can't be derived without RIPEMD-160 and isn't checked.)
 
-Ethereum, via Blockscout (`/api/v2/addresses/{addr}` for balance and contract status, `eth_getTransactionCount` on `/api/eth-rpc` for the nonce, the sent-tx list as a fallback). An account that has sent any transaction has a recoverable public key. EIP-7702 accounts count as regular accounts. Contracts have no key; their risk is whoever controls them.
+Ethereum, via Blockscout (`/api/v2/addresses/{addr}` for balance and contract status, `eth_getTransactionCount` on `/api/eth-rpc` for the nonce, the sent-tx list as a fallback). An account that has sent any transaction has a recoverable public key. EIP-7702 accounts count as regular accounts. The same key signs on every EVM chain, so when the mainnet nonce is 0 the check also asks Base, Arbitrum, Optimism, Polygon and Robinhood Chain for theirs; a transaction on any of them exposes the key, and a chain that can't be reached is named in the result. Contracts have no key; their risk is whoever controls them.
 
 Risk: exposed and holding funds = High, exposed but empty = Medium, never exposed = Low. On Ethereum an exposed account with no ETH but some tokens is Medium with a note.
 
@@ -104,6 +107,8 @@ scripts/         CLI recap
 ## Deploy
 
 Push to `main`. `.github/workflows/pages.yml` runs the tests and publishes `docs/` to Pages (set Settings → Pages → Source to "GitHub Actions"). Or skip the workflow and point Pages at the `/docs` folder on `main`.
+
+`docs/_headers` gives versioned JS/CSS an hour of browser cache on Cloudflare Pages, and `docs/404.html` makes unknown paths a real 404. Every `?v=` reference to a file must agree (a test checks it); bump the version whenever a file changes.
 
 ## Caveats
 
