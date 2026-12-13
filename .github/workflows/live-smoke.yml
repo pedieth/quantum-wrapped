@@ -1,0 +1,20 @@
+# Read-only smoke of https://quantum-wrapped.pages.dev: real 404, pages 200, every module/stylesheet 200 with
+# its _headers cache rule, and served bytes equal docs/ on main. A "differs from docs" failure means main and
+# production disagree: deploy main (quantum-wrapped-deploy.sh) or roll back. No secrets needed.
+name: live-smoke
+
+on:
+  schedule:
+    - cron: "29 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/smoke.sh https://quantum-wrapped.pages.dev docs

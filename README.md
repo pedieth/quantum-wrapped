@@ -101,12 +101,22 @@ docs/            the site (GitHub Pages serves this)
   js/quantum-api.js   mempool.space + Blockscout fetch for the check
   js/quantum-app.js   quantum check UI
 tests/           node:test specs
-scripts/         CLI recap
+scripts/         CLI recap, live smoke check
 ```
 
 ## Deploy
 
-Push to `main`. `.github/workflows/pages.yml` runs the tests and publishes `docs/` to Pages (set Settings → Pages → Source to "GitHub Actions"). Or skip the workflow and point Pages at the `/docs` folder on `main`.
+Production is the Cloudflare Pages project `quantum-wrapped` (https://quantum-wrapped.pages.dev), deployed by direct upload of `docs/`. Merging to `main` does not deploy by itself. The owner's deploy script follows this order:
+
+1. Refuse if the working tree is dirty or `node --test` fails.
+2. Record the current production deployment id as the rollback target.
+3. Upload `docs/`. The equivalent command is `npx wrangler pages deploy docs --project-name=quantum-wrapped --branch=main`.
+4. Run `scripts/smoke.sh <deployment-url> docs` and `scripts/smoke.sh https://quantum-wrapped.pages.dev docs`.
+5. If either smoke fails, roll back automatically: `POST /accounts/<account>/pages/projects/quantum-wrapped/deployments/<previous-id>/rollback`. The Cloudflare dashboard has the same action under Deployments → ⋯ → Rollback.
+
+`scripts/smoke.sh` is read-only. It checks for a real 404, that `/` and `/quantum` answer 200, that every module and stylesheet answers 200 with its `_headers` cache rule, and that the served bytes equal `docs/`. `.github/workflows/live-smoke.yml` runs it every 6 hours. A "differs from docs" failure there means `main` and production disagree.
+
+CI (`test.yml`) runs on every push and PR: the tests, a syntax check of the DOM modules, and a gitleaks secret scan. `codeql.yml` scans the JS, and Dependabot keeps the pinned actions current.
 
 `docs/_headers` gives versioned JS/CSS an hour of browser cache on Cloudflare Pages, and `docs/404.html` makes unknown paths a real 404. Every `?v=` reference to a file must agree (a test checks it); bump the version whenever a file changes.
 
